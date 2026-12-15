@@ -191,6 +191,7 @@ try {
     "/healthz-extra",
     "/iconXsvg",
     "/_next/staticky",
+    "/api/not-a-route",
     "/apiary",
   ]) {
     const lookalike = await fetch(new URL(path, base))
