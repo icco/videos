@@ -171,15 +171,35 @@ try {
   assert.equal(home.status, 200)
   assert.equal(home.headers.get("x-powered-by"), null)
   assert.equal(home.headers.get("x-content-type-options"), "nosniff")
-  assert.match(
-    home.headers.get("content-security-policy") || "",
-    /frame-ancestors 'none'/
-  )
-  assert.doesNotMatch(
-    home.headers.get("content-security-policy") || "",
-    /unsafe-eval/
-  )
+  const csp = home.headers.get("content-security-policy") || ""
+  assert.match(csp, /frame-ancestors 'none'/)
+  const scriptSrc = csp.match(/script-src ([^;]+)/)?.[1] || ""
+  assert.doesNotMatch(scriptSrc, /unsafe-inline|unsafe-eval/)
+  const nonce = scriptSrc.match(/'nonce-([^']+)'/)?.[1]
+  assert.ok(nonce, "script-src carries a per-request nonce")
   const document = new JSDOM(await home.text()).window.document
+  for (const script of document.querySelectorAll("script")) {
+    assert.equal(script.getAttribute("nonce"), nonce, "Every script is nonced")
+  }
+  const again = await fetch(base)
+  const againNonce = again.headers
+    .get("content-security-policy")
+    ?.match(/script-src [^;]*'nonce-([^']+)'/)?.[1]
+  assert.ok(againNonce, "Second response carries a nonce")
+  assert.notEqual(againNonce, nonce, "Nonce changes per request")
+  for (const path of [
+    "/healthz-extra",
+    "/iconXsvg",
+    "/_next/staticky",
+    "/apiary",
+  ]) {
+    const lookalike = await fetch(new URL(path, base))
+    assert.match(
+      lookalike.headers.get("content-security-policy") || "",
+      /nonce-/,
+      `${path} is not excluded from the proxy`
+    )
+  }
   assert.ok(document.querySelector("h1"))
   assert.equal(document.querySelector("h1").textContent, "Videos")
   assert.ok(
