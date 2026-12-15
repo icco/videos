@@ -171,15 +171,49 @@ try {
   assert.equal(home.status, 200)
   assert.equal(home.headers.get("x-powered-by"), null)
   assert.equal(home.headers.get("x-content-type-options"), "nosniff")
-  assert.match(
-    home.headers.get("content-security-policy") || "",
-    /frame-ancestors 'none'/
-  )
-  assert.doesNotMatch(
-    home.headers.get("content-security-policy") || "",
-    /unsafe-eval/
-  )
+  const csp = home.headers.get("content-security-policy") || ""
+  assert.match(csp, /frame-ancestors 'none'/)
+  const scriptSrc = csp.match(/script-src ([^;]+)/)?.[1] || ""
+  assert.doesNotMatch(scriptSrc, /unsafe-inline|unsafe-eval/)
+  const nonce = scriptSrc.match(/'nonce-([^']+)'/)?.[1]
+  assert.ok(nonce, "script-src carries a per-request nonce")
   const document = new JSDOM(await home.text()).window.document
+  for (const script of document.querySelectorAll("script")) {
+    assert.equal(script.getAttribute("nonce"), nonce, "Every script is nonced")
+  }
+  const again = await fetch(base)
+  const againNonce = again.headers
+    .get("content-security-policy")
+    ?.match(/script-src [^;]*'nonce-([^']+)'/)?.[1]
+  assert.ok(againNonce, "Second response carries a nonce")
+  assert.notEqual(againNonce, nonce, "Nonce changes per request")
+  for (const path of [
+    "/healthz-extra",
+    "/iconXsvg",
+    "/_next/staticky",
+    "/api/not-a-route",
+    "/apiary",
+  ]) {
+    const lookalike = await fetch(new URL(path, base))
+    assert.match(
+      lookalike.headers.get("content-security-policy") || "",
+      /nonce-/,
+      `${path} is not excluded from the proxy`
+    )
+  }
+  for (const [path, init] of [
+    ["/api/upload", { method: "POST", body: new FormData() }],
+    ["/healthz", {}],
+    ["/icon.svg", {}],
+  ]) {
+    const excluded = await fetch(new URL(path, base), init)
+    await excluded.arrayBuffer()
+    assert.equal(
+      excluded.headers.get("content-security-policy"),
+      null,
+      `${path} bypasses the proxy`
+    )
+  }
   assert.ok(document.querySelector("h1"))
   assert.equal(document.querySelector("h1").textContent, "Videos")
   assert.ok(
@@ -307,6 +341,7 @@ try {
       resumeLookup = resolve
     })
     let reader
+    let streamingNonce
     let streamedHtml = ""
     const decoder = new TextDecoder()
     try {
@@ -317,6 +352,10 @@ try {
         }
       )
       assert.equal(streamingWatch.status, 200)
+      streamingNonce = streamingWatch.headers
+        .get("content-security-policy")
+        ?.match(/script-src [^;]*'nonce-([^']+)'/)?.[1]
+      assert.ok(streamingNonce, "The watch page carries a nonce")
       reader = streamingWatch.body.getReader()
       while (!streamedHtml.includes("Loading video…")) {
         const { done, value } = await reader.read()
@@ -341,10 +380,18 @@ try {
       streamedHtml += decoder.decode(value, { stream: true })
     }
     streamedHtml += decoder.decode()
+    const streamedDocument = new JSDOM(streamedHtml).window.document
     assert.ok(
-      new JSDOM(streamedHtml).window.document.querySelector("video[controls]"),
+      streamedDocument.querySelector("video[controls]"),
       "The player streams after the lookup completes"
     )
+    for (const script of streamedDocument.querySelectorAll("script")) {
+      assert.equal(
+        script.getAttribute("nonce"),
+        streamingNonce,
+        "Every streamed script is nonced"
+      )
+    }
     // Keep both space and literal percent-escape names in storage so incorrect
     // decoding cannot silently play a different, existing video.
     for (const filename of fixtureNames) {
