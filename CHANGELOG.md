@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/icco/videos/compare/v1.0.0...v1.0.1) (2026-12-30)
+
+### Miscellaneous Chores
+
+* **deps:** bump the github-actions group with 2 updates ([#67](https://github.com/icco/videos/issues/67)) ([ef48b88](https://github.com/icco/videos/commit/ef48b8824c0f11f4ca7df6a6f92d321afbeb6cda))
+
 ## 1.0.0 (2026-12-28)
 
 ### Features
