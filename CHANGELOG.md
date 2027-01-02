@@ -1,3 +1,9 @@
+## [1.0.2](https://github.com/icco/videos/compare/v1.0.1...v1.0.2) (2027-01-02)
+
+### Miscellaneous Chores
+
+* **deps:** bump minimatch from 11.0.23 to 11.0.31 ([#68](https://github.com/icco/videos/issues/68)) ([58bd23b](https://github.com/icco/videos/commit/58bd23b072da6c5095a7bedaea3ac31cf7b608f5))
+
 ## [1.0.1](https://github.com/icco/videos/compare/v1.0.0...v1.0.1) (2026-12-30)
 
 ### Miscellaneous Chores
